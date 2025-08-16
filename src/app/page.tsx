@@ -15,7 +15,8 @@ export default function ExpenseTracker() {
   const [expenses, setExpenses] = useState<Expense[]>([])
   const [settings, setSettings] = useState<Settings>({
     totalAmount: 0,
-    currency: "USD",
+    accountType: "cash",
+    currency: "Yuan",
     updatedAt: new Date(),
   })
   const [loading, setLoading] = useState(true)
@@ -27,22 +28,25 @@ export default function ExpenseTracker() {
   // Expense currency is always the same as total budget currency
   const expenseTypeOptions = [
     "Food",
-    "Transport",
+    "Drink",
+    "Clothing",
+    "Technology",
     "Shopping",
-    "Taxi",
-    "Public Transit",
+    "Transportation",
     "Tours/Activities",
     "Entertainment",
     "Souvenirs",
-    "Health/Pharmacy",
+    "Health",
     "Internet/Phone",
-    "Tickets/Events",
+    "Events",
     "Others"
   ];
   const [expenseType, setExpenseType] = useState<string>(expenseTypeOptions[0])
   const [totalAmount, setTotalAmount] = useState("")
-  const [totalCurrency, setTotalCurrency] = useState<"USD" | "MNT" | "Yuan">("USD")
+  const [totalCurrency, setTotalCurrency] = useState<"USD" | "MNT" | "Yuan">("Yuan")
   const [showBudgetSection, setShowBudgetSection] = useState(true);
+  const [accountType, setAccountType] = useState<'cash' | 'digital'>('cash');
+  const [budgets, setBudgets] = useState<{ [key: string]: { totalAmount: number, currency: string, updatedAt: Date } }>({ cash: { totalAmount: 0, currency: 'USD', updatedAt: new Date() }, digital: { totalAmount: 0, currency: 'USD', updatedAt: new Date() } });
 
   useEffect(() => {
     fetchData()
@@ -50,19 +54,39 @@ export default function ExpenseTracker() {
 
   const fetchData = async () => {
     try {
-      const [expensesRes, totalRes] = await Promise.all([fetch("/api/expenses"), fetch("/api/total")])
-
-      const expensesData = await expensesRes.json()
-      const totalData = await totalRes.json()
-
-      setExpenses(expensesData)
-      setSettings(totalData)
-      setTotalAmount(totalData.totalAmount.toString())
-      setTotalCurrency(totalData.currency)
+      const [expensesRes, totalRes] = await Promise.all([
+        fetch(`/api/expenses`),
+        fetch(`/api/total`)
+      ]);
+      const expensesArr = await expensesRes.json();
+      const totalArr = await totalRes.json();
+      console.log('Fetched expenses:', expensesArr);
+      console.log('Fetched totals:', totalArr);
+      // Update budgets state from fetched totals
+      if (Array.isArray(totalArr)) {
+        const newBudgets: { [key: string]: { totalAmount: number, currency: string, updatedAt: Date } } = {};
+        totalArr.forEach((item: Settings) => {
+          newBudgets[item.accountType] = {
+            totalAmount: item.totalAmount,
+            currency: item.currency,
+            updatedAt: new Date(item.updatedAt)
+          };
+        });
+        setBudgets((prev) => ({ ...prev, ...newBudgets }));
+        const totalData = totalArr.find((s) => s.accountType === accountType) || { totalAmount: 0, currency: "USD" };
+        setSettings(totalData);
+        setTotalAmount(totalData.totalAmount.toString());
+        setTotalCurrency(totalData.currency);
+      } else {
+        setSettings(totalArr);
+        setTotalAmount(totalArr.totalAmount.toString());
+        setTotalCurrency(totalArr.currency);
+      }
+      setExpenses(expensesArr);
     } catch (error) {
-      console.error("Error fetching data:", error)
+      console.error("Error fetching data:", error);
     } finally {
-      setLoading(false)
+      setLoading(false);
     }
   }
 
@@ -81,6 +105,7 @@ export default function ExpenseTracker() {
           amount: expenseAmount,
           currency: totalCurrency,
           type: expenseType,
+          accountType,
         }),
       })
 
@@ -100,7 +125,7 @@ export default function ExpenseTracker() {
     if (!totalAmount) return
 
     try {
-      const response = await fetch("/api/total", {
+      const response = await fetch(`/api/total?accountType=${accountType}`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -108,6 +133,7 @@ export default function ExpenseTracker() {
         body: JSON.stringify({
           totalAmount: totalAmount,
           currency: totalCurrency,
+          accountType,
         }),
       })
 
@@ -121,11 +147,15 @@ export default function ExpenseTracker() {
   }
 
   // Calculate remaining balance
-  const totalExpenses = expenses
-    .filter((expense) => expense.currency === settings.currency)
-    .reduce((sum, expense) => sum + expense.amount, 0)
+  const filteredExpenses = expenses.filter(
+    (expense) => (expense.accountType ?? accountType) === accountType
+  );
+  const totalExpenses = filteredExpenses.reduce((sum, expense) => sum + expense.amount, 0);
+  const remainingBalance = budgets[accountType].totalAmount - totalExpenses;
 
-  const remainingBalance = settings.totalAmount - totalExpenses
+  // For Recent Expenses pagination
+  const [visibleExpensesCount, setVisibleExpensesCount] = useState(5);
+  const visibleExpenses = filteredExpenses.slice(0, visibleExpensesCount);
 
   useEffect(() => {
     setShowBudgetSection(!settings.totalAmount);
@@ -156,9 +186,9 @@ export default function ExpenseTracker() {
       const res = await fetch("/api/reset", { method: "DELETE" });
       if (res.ok) {
         setExpenses([]);
-        setSettings({ totalAmount: 0, currency: "USD", updatedAt: new Date() });
+        setSettings({ totalAmount: 0, currency: "Yuan", accountType: 'cash', updatedAt: new Date() });
         setTotalAmount("");
-        setTotalCurrency("USD");
+        setTotalCurrency("Yuan");
         toast.success("All data has been reset.");
       } else {
         toast.error("Failed to reset data.");
@@ -189,6 +219,24 @@ export default function ExpenseTracker() {
           <p className="text-muted-foreground">Track your expenses and manage your budget</p>
         </div>
 
+        {/* Account Type Selection */}
+        <div className="flex gap-4 mb-6 justify-center">
+          <Button
+            variant={accountType === 'cash' ? 'default' : 'outline'}
+            className="cursor-pointer"
+            onClick={() => setAccountType('cash')}
+          >
+            Cash
+          </Button>
+          <Button
+            variant={accountType === 'digital' ? 'default' : 'outline'}
+            className="cursor-pointer"
+            onClick={() => setAccountType('digital')}
+          >
+            Digital
+          </Button>
+        </div>
+
         {/* Balance Overview */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <Card 
@@ -200,7 +248,7 @@ export default function ExpenseTracker() {
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold text-primary">
-                {settings.totalAmount.toFixed(2)} {settings.currency}
+                {budgets[accountType].totalAmount.toFixed(2)} {budgets[accountType].currency}
               </div>
             </CardContent>
           </Card>
@@ -214,7 +262,7 @@ export default function ExpenseTracker() {
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold text-destructive">
-                {totalExpenses.toFixed(2)} {settings.currency}
+                {filteredExpenses.reduce((sum, expense) => sum + expense.amount, 0).toFixed(2)} {budgets[accountType].currency}
               </div>
             </CardContent>
           </Card>
@@ -295,26 +343,28 @@ export default function ExpenseTracker() {
                       placeholder="Enter expense amount"
                     />
                   </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="expenseType">Expense Type</Label>
-                    <Select
-                      value={expenseType}
-                      onValueChange={(value: string) => setExpenseType(value)}
-                    >
-                      <SelectTrigger>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {expenseTypeOptions.map((type) => (
-                          <SelectItem key={type} value={type}>{type}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="space-y-2">
-                    <Label>Currency</Label>
-                    <div className="px-3 py-2 rounded bg-muted text-sm font-medium inline-block">
-                      {totalCurrency}
+                  <div className="flex gap-4 items-end">
+                    <div className="flex-1 space-y-2">
+                      <Label htmlFor="expenseType">Expense Type</Label>
+                      <Select
+                        value={expenseType}
+                        onValueChange={(value: string) => setExpenseType(value)}
+                      >
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {expenseTypeOptions.map((type) => (
+                            <SelectItem key={type} value={type}>{type}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="ml-auto space-y-2">
+                      <Label>Currency</Label>
+                      <div className="px-3 py-2 rounded bg-muted text-sm font-medium inline-block">
+                        {budgets[accountType].currency}
+                      </div>
                     </div>
                   </div>
                   <Button type="submit" className="w-full">
@@ -385,11 +435,11 @@ export default function ExpenseTracker() {
             <CardTitle>Recent Expenses</CardTitle>
           </CardHeader>
           <CardContent>
-            {expenses.length === 0 ? (
+            {filteredExpenses.length === 0 ? (
               <p className="text-muted-foreground text-center py-4">No expenses recorded yet</p>
             ) : (
               <div className="space-y-2">
-                {expenses.map((expense) => (
+                {visibleExpenses.map((expense) => (
                   <div key={expense._id} className="flex items-center justify-between p-3 border rounded-lg">
                     <div className="flex items-center space-x-3">
                       <div className="w-2 h-2 rounded-full bg-primary"></div>
@@ -407,6 +457,13 @@ export default function ExpenseTracker() {
                     </div>
                   </div>
                 ))}
+                {visibleExpensesCount < filteredExpenses.length && (
+                  <div className="flex justify-center mt-4">
+                    <Button variant="outline" className="cursor-pointer" onClick={() => setVisibleExpensesCount(visibleExpensesCount + 10)}>
+                      Show More
+                    </Button>
+                  </div>
+                )}
               </div>
             )}
           </CardContent>
