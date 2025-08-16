@@ -34,11 +34,20 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Missing required fields" }, { status: 400 })
     }
 
+    const client = await clientPromise
+    const db = client.db("expense-tracker")
+
     const settings: Settings = {
       totalAmount: Number.parseFloat(totalAmount),
       currency,
       updatedAt: new Date(),
     }
+
+    await db.collection("settings").updateOne(
+      {},
+      { $set: settings },
+      { upsert: true }
+    );
 
     return NextResponse.json(settings)
   } catch (error) {
