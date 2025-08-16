@@ -10,6 +10,7 @@ export async function DELETE() {
     await db.collection("settings").insertOne({
       totalAmount: 0,
       currency: "Yuan",
+      accountType: "cash",
       updatedAt: new Date(),
     });
     return NextResponse.json({ success: true });
@@ -17,4 +18,3 @@ export async function DELETE() {
     return NextResponse.json({ success: false, error: (error instanceof Error ? error.message : "Unknown error") }, { status: 500 });
   }
 }
-
