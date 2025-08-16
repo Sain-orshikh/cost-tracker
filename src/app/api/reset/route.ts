@@ -7,8 +7,14 @@ export async function DELETE() {
     const db = client.db("expense-tracker");
     await db.collection("expenses").deleteMany({});
     await db.collection("settings").deleteMany({});
+    await db.collection("settings").insertOne({
+      totalAmount: 0,
+      currency: "Yuan",
+      updatedAt: new Date(),
+    });
     return NextResponse.json({ success: true });
   } catch (error) {
     return NextResponse.json({ success: false, error: (error instanceof Error ? error.message : "Unknown error") }, { status: 500 });
   }
 }
+
